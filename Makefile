@@ -10,6 +10,7 @@ venv:
 
 install:
 	. $(VENV)/bin/activate; $(PIP) install -r requirements.txt
+	. $(VENV)/bin/activate; $(PIP) install -e .
 
 app:
 	. $(VENV)/bin/activate; streamlit run app/app.py

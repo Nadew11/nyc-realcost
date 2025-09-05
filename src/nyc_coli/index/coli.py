@@ -1,4 +1,5 @@
 from typing import Dict
+import numpy as np
 import pandas as pd
 
 
@@ -31,10 +32,10 @@ def contribution_to_change(price_df: pd.DataFrame, weights: Dict[str, float]) ->
     df = price_df.copy()
     df = df.pivot(index="date", columns="category", values="index_value").sort_index()
     df = df[list(weights.keys())]
-    log_diff = df.apply(lambda s: (s / s.shift(1)).apply(lambda x: None if pd.isna(x) else pd.Series([pd.NA]) if x <= 0 else None), axis=0)
-    # Safer: use natural log differences ignoring nonpositive
-    log_df = df.apply(lambda s: (s).apply(lambda x: pd.NA if pd.isna(x) or x <= 0 else x)).apply(lambda s: pd.Series(pd.to_numeric(s, errors='coerce')))
-    dlog = (log_df.apply(lambda s: pd.Series(pd.np.log(s))) - log_df.apply(lambda s: pd.Series(pd.np.log(s.shift(1)))))
+    # Use natural log differences; ignore nonpositive or missing values safely
+    safe = df.copy()
+    safe = safe.where(safe > 0)
+    dlog = np.log(safe) - np.log(safe.shift(1))
     contrib = dlog.multiply(pd.Series(weights), axis=1)
     contrib = contrib.reset_index().melt(id_vars=["date"], var_name="category", value_name="contribution")
     return contrib.dropna(subset=["contribution"]) 
