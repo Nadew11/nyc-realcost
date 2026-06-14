@@ -34,6 +34,14 @@ def fetch_bls_series(series_ids: List[str], start_year: int, end_year: int) -> p
     response = requests.post(url, json=payload, timeout=60)
     response.raise_for_status()
     data = response.json()
+    status = data.get("status")
+    if status != "REQUEST_SUCCEEDED":
+        messages = data.get("message") or []
+        if isinstance(messages, list):
+            detail = " ".join(str(m) for m in messages)
+        else:
+            detail = str(messages)
+        raise RuntimeError(f"BLS API returned {status!r}: {detail}".strip())
 
     series_list = data.get("Results", {}).get("series", [])
     records: List[Dict[str, Any]] = []

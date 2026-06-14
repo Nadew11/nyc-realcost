@@ -1,5 +1,15 @@
 import os
+import sys
+from pathlib import Path
 from typing import Dict, List
+
+_repo_root = Path(__file__).resolve().parent.parent
+_src = _repo_root / "src"
+if _src.is_dir():
+    _src_str = str(_src)
+    if _src_str not in sys.path:
+        sys.path.insert(0, _src_str)
+
 import pandas as pd
 import numpy as np
 import streamlit as st
@@ -19,14 +29,31 @@ st.markdown(
 
 with st.sidebar:
     st.subheader("Setup")
-    household = st.selectbox("Household type", ["Single adult", "Couple no kids", "Family with kids", "Senior"], index=0)
-    income = st.number_input("Household annual income ($)", min_value=10000, max_value=500000, value=80000, step=5000)
-    borough = st.selectbox("Borough", ["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"], index=1)
+    household = st.selectbox(
+        "Household type",
+        ["Single adult", "Couple no kids", "Family with kids", "Senior"],
+        index=0,
+        key="household_type",
+    )
+    income = st.number_input(
+        "Household annual income ($)",
+        min_value=10000,
+        max_value=500000,
+        value=80000,
+        step=5000,
+        key="household_income",
+    )
+    borough = st.selectbox(
+        "Borough",
+        ["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"],
+        index=1,
+        key="borough",
+    )
 
     st.divider()
     st.subheader("Data (BLS CPI)")
     api_key_default = os.environ.get("BLS_API_KEY", "")
-    bls_api_key = st.text_input("BLS API Key (optional)", value=api_key_default, type="password")
+    bls_api_key = st.text_input("BLS API Key (optional)", value=api_key_default, type="password", key="bls_api_key")
     if bls_api_key:
         os.environ["BLS_API_KEY"] = bls_api_key
 
@@ -38,10 +65,20 @@ with st.sidebar:
         "Electricity": NYC_CPI_SERIES_EXAMPLES["electricity"],
     }
     default_selection = ["Rent of primary residence", "Food at home"]
-    selected_labels = st.multiselect("CPI components", list(selectable.keys()), default=default_selection)
+    selected_labels = st.multiselect(
+        "CPI components",
+        list(selectable.keys()),
+        default=default_selection,
+        key="cpi_components",
+    )
     selected_series_ids = [selectable[label] for label in selected_labels]
 
-    start_year, end_year = st.select_slider("Year range", options=list(range(2010, 2026)), value=(2018, 2024))
+    start_year, end_year = st.select_slider(
+        "Year range",
+        options=list(range(2010, 2026)),
+        value=(2018, 2024),
+        key="year_range",
+    )
 
     st.caption("Weights do not need to sum to 1; they will be normalized.")
     weight_inputs: Dict[str, float] = {}
@@ -53,11 +90,19 @@ with st.sidebar:
     }
     for label in selected_labels:
         default_w = 0.20 if label != "Rent of primary residence" else 0.35
-        weight_inputs[label_to_category[label]] = st.number_input(f"Weight for {label}", min_value=0.0, max_value=1.0, value=float(default_w), step=0.01)
+        cat = label_to_category[label]
+        weight_inputs[cat] = st.number_input(
+            f"Weight for {label}",
+            min_value=0.0,
+            max_value=1.0,
+            value=float(default_w),
+            step=0.01,
+            key=f"weight_{cat}",
+        )
 
     st.divider()
-    run_fetch = st.button("Fetch CPI & Compute Index", type="primary")
-    run_synth = st.button("Run Synthetic Demo")
+    run_fetch = st.button("Fetch CPI & Compute Index", type="primary", key="run_fetch_bls")
+    run_synth = st.button("Run Synthetic Demo", key="run_synth_demo")
 
 st.info("Select CPI components and click 'Fetch CPI & Compute Index' to build a tailored index. Or try the synthetic demo.")
 
@@ -104,15 +149,18 @@ def compute_synthetic_demo() -> Dict[str, pd.DataFrame]:
     return {"price_df": price_df, "coli_df": coli_df, "contrib_df": contrib_df}
 
 
-if run_fetch and selected_series_ids:
-    try:
-        results = compute_from_bls(selected_series_ids, start_year, end_year, weight_inputs)
-        st.session_state["price_df"] = results["price_df"]
-        st.session_state["coli_df"] = results["coli_df"]
-        st.session_state["contrib_df"] = results["contrib_df"]
-        st.success("CPI fetched and index computed.")
-    except Exception as e:
-        st.error(f"Failed to fetch/compute: {e}")
+if run_fetch:
+    if not selected_series_ids:
+        st.warning("Select at least one CPI component, then fetch again.")
+    else:
+        try:
+            results = compute_from_bls(selected_series_ids, start_year, end_year, weight_inputs)
+            st.session_state["price_df"] = results["price_df"]
+            st.session_state["coli_df"] = results["coli_df"]
+            st.session_state["contrib_df"] = results["contrib_df"]
+            st.success("CPI fetched and index computed.")
+        except Exception as e:
+            st.error(f"Failed to fetch/compute: {e}")
 
 if run_synth:
     results = compute_synthetic_demo()
